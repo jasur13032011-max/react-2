@@ -1,332 +1,314 @@
 # react-2
-Mana, siz aytgan barcha useEffect va hayotiy sikl (lifecycle) qoidalariga amal qilgan holda tayyorlangan, to'liq va optimal React ilovasi. Kod ichida har bir effektning ishga tushishi va tozalanishi (cleanup) console.log orqali ko'rsatilgan.
+Mana, barcha talablaringizga (Controlled select, Open-Meteo bepul API, 5 kunlik prognoz, Refresh pattern, AbortController va chiroyli dizayn) javob beradigan to'liq Ob-havo ilovasi (WeatherApp.js).
 
-EffectsApp.js kodi
+Ob-havo kodlarini aniqlash (Emoji uchun)
+Open-Meteo API ob-havo holatini WMO Weather interpretation codes (WW) orqali raqamlarda qaytaradi. Quyidagi kodda ushbu raqamlarni emojilarga o'giruvchi yordamchi funksiya ham kiritilgan.
+
+WeatherApp.js kodi
 JavaScript
 import React, { useState, useEffect } from 'react';
-import './EffectsApp.css';
+import './WeatherApp.css';
 
-export default function EffectsApp() {
-  // --- 1. State'lar ---
-  const [selectedProfileId, setSelectedProfileId] = useState(1);
-  const [theme, setTheme] = useState(() => {
-    // LocalStorage'dan temani birinchi marta o'qib olish
-    return localStorage.getItem('app-theme') || 'light';
-  });
+// 1. 4 ta shahar koordinatalari (Lat/Lon) bilan
+const CITIES = [
+  { id: 'tashkent', name: 'Toshkent', lat: 41.2646, lon: 69.2163 },
+  { id: 'samarkand', name: 'Samarqand', lat: 39.6542, lon: 66.9597 },
+  { id: 'london', name: 'London', lat: 51.5085, lon: -0.1257 },
+  { id: 'tokyo', name: 'Tokio', lat: 35.6895, lon: 139.6917 }
+];
 
-  // --- 2. LocalStorage'da Tema saqlash Effekti ---
-  useEffect(() => {
-    console.log(`%c[Theme Effect] Tema o'zgardi: ${theme}`, 'color: #ca8a04');
-    localStorage.setItem('app-theme', theme);
-    document.body.className = theme; // Butun sahna klassini o'zgartirish
-  }, [theme]);
+// WMO kodlarini emojilarga o'girish funksiyasi
+const getWeatherEmoji = (code) => {
+  if (code === 0) return '☀️'; // Musaffo
+  if (code >= 1 && code <= 3) return '🌤️'; // Qisman bulutli
+  if (code >= 45 && code <= 48) return '🌫️'; // Tuman
+  if (code >= 51 && code <= 67) return '🌧️'; // Yomon yomg'ir
+  if (code >= 71 && code <= 77) return '❄️'; // Qor
+  if (code >= 80 && code <= 82) return '🌦️'; // Jala yomg'ir
+  if (code >= 95 && code <= 99) return '⛈️'; // Momaqaldiroq
+  return '☁️'; // Bulutli
+};
 
-  return (
-    <div className={`effects-container ${theme}`}>
-      <div className="header">
-        <h1>React useEffect Amaliyoti</h1>
-        <button 
-          className="theme-toggle-btn" 
-          onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-        >
-          Tema: {theme === 'light' ? '☀️ Light' : '🌙 Dark'}
-        </button>
-      </div>
-
-      <div className="grid-layout">
-        {/* Soat va Oyna o'lchami */}
-        <div className="card">
-          <Soat />
-        </div>
-        <div className="card">
-          <OynaOlchami />
-        </div>
-
-        {/* Onlayn foydalanuvchilar (Polling) */}
-        <div className="card col-span-2">
-          <OnlaynUserlar />
-        </div>
-
-        {/* Profil yuklash (Dynamic Fetch + AbortController) */}
-        <div className="card col-span-2 profile-section">
-          <h2>Profil Ma'lumotlari (Race Condition Yechimi)</h2>
-          <div className="profile-actions">
-            <button onClick={() => setSelectedProfileId(1)} className={selectedProfileId === 1 ? 'active' : ''}>User 1</button>
-            <button onClick={() => setSelectedProfileId(2)} className={selectedProfileId === 2 ? 'active' : ''}>User 2</button>
-            <button onClick={() => setSelectedProfileId(3)} className={selectedProfileId === 3 ? 'active' : ''}>User 3</button>
-          </div>
-          <Profil id={selectedProfileId} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ==========================================
-// KICHIK KOMPONENTLAR
-// ==========================================
-
-// --- A. Soat Komponenti (setInterval + cleanup) ---
-function Soat() {
-  const [vaqt, setVaqt] = useState(new Date().toLocaleTimeString());
-
-  useEffect(() => {
-    console.log("%c[Soat Effect] Taymer ishga tushdi", "color: #0ea5e9");
-    
-    const intervalId = setInterval(() => {
-      setVaqt(new Date().toLocaleTimeString());
-    }, 1000);
-
-    // Cleanup funksiyasi - xotirani tozalash uchun shart!
-    return () => {
-      console.log("%c[Soat Cleanup] Taymer o'chirildi", "color: #ef4444");
-      clearInterval(intervalId);
-    };
-  }, []);
-
-  return (
-    <div>
-      <h3>Jonli Soat</h3>
-      <p className="clock-text">🕒 {vaqt}</p>
-    </div>
-  );
-}
-
-// --- B. OynaOlchami Komponenti (resize listener + cleanup) ---
-function OynaOlchami() {
-  const [olcham, setOlcham] = useState({
-    width: window.innerWidth,
-    height: window.innerHeight
-  });
-
-  useEffect(() => {
-    console.log("%c[Resize Effect] Listener qo'shildi", "color: #10b981");
-
-    const handleResize = () => {
-      setOlcham({
-        width: window.innerWidth,
-        height: window.innerHeight
-      });
-    };
-
-    window.addEventListener('resize', handleResize);
-
-    // Cleanup funksiyasi
-    return () => {
-      console.log("%c[Resize Cleanup] Listener olib tashlandi", "color: #ef4444");
-      window.removeEventListener('resize', handleResize);
-    };
-  }, []);
-
-  return (
-    <div>
-      <h3>Oyna O'lchami</h3>
-      <p className="size-text">📐 {olcham.width}px x {olcham.height}px</p>
-    </div>
-  );
-}
-
-// --- C. OnlaynUserlar Komponenti (Polling - har 5 sekundda fetch) ---
-function OnlaynUserlar() {
-  const [count, setCount] = useState(12); // Boshlang'ich onlayn odamlar soni
-
-  useEffect(() => {
-    console.log("%c[Polling Effect] Polling boshlandi (5s)", "color: #8b5cf6");
-
-    const pollUsers = () => {
-      // Haqiqiy API bo'lmagani uchun simulyatsiya qilamiz
-      console.log("[Fetch] Onlayn foydalanuvchilar soni yangilanmoqda...");
-      setCount(Math.floor(Math.random() * 20) + 10);
-    };
-
-    const intervalId = setInterval(pollUsers, 5000);
-
-    return () => {
-      console.log("%c[Polling Cleanup] Polling to'xtatildi", "color: #ef4444");
-      clearInterval(intervalId);
-    };
-  }, []);
-
-  return (
-    <div>
-      <h3>Onlayn Foydalanuvchilar (Polling)</h3>
-      <p className="users-text">🟢 Hozir saytda: <strong>{count} ta foydalanuvchi</strong></p>
-      <small style={{ color: '#888' }}>Har 5 sekundda yangilanadi (Console'ga qarang)</small>
-    </div>
-  );
-}
-
-// --- D. Profil Komponenti (ID bo'yicha fetch + AbortController) ---
-function Profil({ id }) {
-  const [data, setData] = useState(null);
+export default function WeatherApp() {
+  // State'lar
+  const [selectedCityId, setSelectedCityId] = useState('tashkent');
+  const [refreshCount, setRefreshCount] = useState(0); // Refresh tugmasi uchun pattern
+  
+  const [weatherData, setWeatherData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  // Tanlangan shahar obyektini topish
+  const currentCity = CITIES.find(c => c.id === selectedCityId);
+
+  // 2. Ma'lumotlarni Fetch qilish (Open-Meteo API)
   useEffect(() => {
-    // AbortController yordamida Race Condition oldini olish
+    // AbortController orqali Race Condition oldini olish
     const controller = new AbortController();
     const signal = controller.signal;
 
-    console.log(`%c[Profil Effect] Fetch boshlandi. ID: ${id}`, "color: #ec4899");
-    
     setLoading(true);
     setError(null);
 
-    // JSONPlaceholder bepul API'sidan foydalanamiz
-    fetch(`https://jsonplaceholder.typicode.com/users/${id}`, { signal })
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${currentCity.lat}&longitude=${currentCity.lon}&current_weather=true&daily=temperature_2m_max,temperature_2m_min,weathercode&timezone=auto`;
+
+    fetch(url, { signal })
       .then((res) => {
-        if (!res.ok) throw new Error("Ma'lumot topilmadi");
+        if (!res.ok) throw new Error("Ob-havo ma'lumotlarini yuklashda xatolik yuz berdi");
         return res.json();
       })
-      .then((user) => {
-        console.log(`%c[Profil Fetch Success] ID uchun ma'lumot keldi: ${id}`, "color: #22c55e");
-        setData(user);
+      .then((data) => {
+        setWeatherData(data);
         setLoading(false);
       })
       .catch((err) => {
         if (err.name === 'AbortError') {
-          console.log(`%c[Profil Abort] Eski so'rov bekor qilindi. ID: ${id}`, "color: #f97316");
+          console.log("Eski so'rov bekor qilindi");
         } else {
           setError(err.message);
           setLoading(false);
         }
       });
 
-    // Cleanup: Agar ID tez o'zgarib ketsa, eski so'rovni bekor qilamiz
-    return () => {
-      console.log(`%c[Profil Cleanup] Abort chaqirildi. ID: ${id}`, "color: #ef4444");
-      controller.abort();
-    };
-  }, [id]); // ID o'zgarganda effekt qayta ishlaydi
+    // Cleanup: Shahar o'zgarsa yoki Refresh bosilsa eski fetch bekor bo'ladi
+    return () => controller.abort();
+  }, [selectedCityId, refreshCount]); // Qaramliklar: shahar o'zgarganda yoki refreshCount ortganda ishlaydi
 
-  // --- Early Return Pattern (3 ta holat) ---
-  if (loading) return <div className="p-status loading">⏳ Profil yuklanmoqda...</div>;
-  if (error) return <div className="p-status error">❌ Xatolik: {error}</div>;
+  // Refresh tugmasi bosilganda state'ni bittaga oshirish patterni
+  const handleRefresh = () => {
+    setRefreshCount(prev => prev + 1);
+  };
 
   return (
-    <div className="profile-card">
-      <h4>👤 {data.name}</h4>
-      <p>📧 Email: {data.email}</p>
-      <p>🏢 Kompaniya: {data.company?.name}</p>
-      <p>📍 Shahar: {data.address?.city}</p>
+    <div className="weather-container">
+      <h2>🌦️ Ob-havo Ma'lumotlari</h2>
+
+      {/* Shahar tanlash (Controlled Select) */}
+      <div className="controls">
+        <select 
+          value={selectedCityId} 
+          onChange={(e) => setSelectedCityId(e.target.value)}
+          className="city-select"
+        >
+          {CITIES.map(city => (
+            <option key={city.id} value={city.id}>{city.name}</option>
+          ))}
+        </select>
+
+        <button onClick={handleRefresh} className="refresh-btn">
+          🔄 Yangilash
+        </button>
+      </div>
+
+      {/* 3 ta holat (Loading / Error / Data) */}
+      {loading && <div className="status-msg info">⏳ Ma'lumotlar yuklanmoqda...</div>}
+      
+      {error && <div className="status-msg error">❌ Xatolik: {error}</div>}
+
+      {!loading && !error && weatherData && (
+        <div className="weather-card">
+          {/* Joriy ob-havo */}
+          <div className="current-weather">
+            <h3>{currentCity.name}</h3>
+            <div className="weather-main">
+              <span className="weather-emoji">
+                {getWeatherEmoji(weatherData.current_weather.weathercode)}
+              </span>
+              <span className="temperature">
+                {Math.round(weatherData.current_weather.temperature)}°C
+              </span>
+            </div>
+            <p className="wind-speed">💨 Shamol tezligi: {weatherData.current_weather.windspeed} km/s</p>
+          </div>
+
+          <hr className="divider" />
+
+          {/* 5 kunlik prognoz */}
+          <div className="forecast-section">
+            <h4>5 Kunlik Prognoz</h4>
+            <div className="forecast-list">
+              {weatherData.daily.time.slice(0, 5).map((date, index) => (
+                <div key={date} className="forecast-item">
+                  <span className="forecast-date">
+                    {new Date(date).toLocaleDateString('uz-UZ', { weekday: 'short', day: 'numeric' })}
+                  </span>
+                  <span className="forecast-emoji">
+                    {getWeatherEmoji(weatherData.daily.weathercode[index])}
+                  </span>
+                  <span className="forecast-temp">
+                    🔥 {Math.round(weatherData.daily.temperature_2m_max[index])}° / ❄️ {Math.round(weatherData.daily.temperature_2m_min[index])}°
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-EffectsApp.css kodi
+WeatherApp.css kodi
 CSS
-:root {
-  --bg-color: #f8fafc;
-  --card-bg: #ffffff;
-  --text-color: #1e293b;
-  --border-color: #e2e8f0;
-}
-
-body.dark {
-  --bg-color: #0f172a;
-  --card-bg: #1e293b;
-  --text-color: #f8fafc;
-  --border-color: #334155;
-}
-
 body {
-  background-color: var(--bg-color);
-  color: var(--text-color);
+  background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 100%);
   font-family: 'Segoe UI', system-ui, sans-serif;
   margin: 0;
-  transition: background 0.3s, color 0.3s;
-}
-
-.effects-container {
-  max-width: 800px;
-  margin: 40px auto;
   padding: 20px;
+  display: flex;
+  justify-content: center;
 }
 
-.header {
+.weather-container {
+  max-width: 450px;
+  width: 100%;
+  margin-top: 30px;
+}
+
+h2 {
+  text-align: center;
+  color: #1e293b;
+  margin-bottom: 20px;
+}
+
+/* Boshqaruv elementlari */
+.controls {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.city-select {
+  flex: 1;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  font-size: 1rem;
+  background: white;
+  outline: none;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+}
+
+.refresh-btn {
+  padding: 12px 16px;
+  background-color: #0ea5e9;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.refresh-btn:hover {
+  background-color: #0284c7;
+}
+
+/* Status xabarlari */
+.status-msg {
+  text-align: center;
+  padding: 20px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+.status-msg.info { background: #e0f2fe; color: #0369a1; }
+.status-msg.error { background: #fee2e2; color: #b91c1c; }
+
+/* Ob-havo Kartochkasi */
+.weather-card {
+  background: white;
+  border-radius: 16px;
+  padding: 25px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.05);
+  border: 1px solid #f1f5f9;
+}
+
+.current-weather {
+  text-align: center;
+}
+
+.current-weather h3 {
+  margin: 0 0 10px 0;
+  font-size: 1.6rem;
+  color: #0f172a;
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  margin-bottom: 10px;
+}
+
+.weather-emoji {
+  font-size: 3.5rem;
+}
+
+.temperature {
+  font-size: 3rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.wind-speed {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.95rem;
+}
+
+.divider {
+  border: 0;
+  height: 1px;
+  background: #e2e8f0;
+  margin: 20px 0;
+}
+
+/* Prognoz Bo'limi */
+.forecast-section h4 {
+  margin: 0 0 15px 0;
+  color: #334155;
+  font-size: 1.1rem;
+}
+
+.forecast-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.forecast-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
-}
-
-.theme-toggle-btn {
-  padding: 10px 16px;
+  padding: 10px 14px;
+  background: #f8fafc;
   border-radius: 8px;
-  border: 1px solid var(--border-color);
-  background: var(--card-bg);
-  color: var(--text-color);
-  cursor: pointer;
-  font-weight: 600;
+  border: 1px solid #f1f5f9;
 }
 
-/* Grid dizayn */
-.grid-layout {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 20px;
+.forecast-date {
+  font-weight: 500;
+  color: #475569;
+  width: 30%;
 }
 
-.card {
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  padding: 20px;
-  border-radius: 12px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
-}
-
-.col-span-2 {
-  grid-column: span 2;
-}
-
-/* Matn stillari */
-.clock-text { font-size: 1.5rem; font-weight: bold; color: #0ea5e9; margin: 5px 0; }
-.size-text { font-size: 1.3rem; font-weight: bold; color: #10b981; margin: 5px 0; }
-.users-text { font-size: 1.1rem; margin: 10px 0; }
-
-/* Profil Bo'limi */
-.profile-actions {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 15px;
-}
-
-.profile-actions button {
-  padding: 8px 16px;
-  border: 1px solid var(--border-color);
-  background: var(--card-bg);
-  color: var(--text-color);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.profile-actions button.active {
-  background: #ec4899;
-  color: white;
-  border-color: #ec4899;
-}
-
-.profile-card {
-  background: var(--bg-color);
-  padding: 15px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
-}
-
-.profile-card h4 { margin: 0 0 10px 0; font-size: 1.2rem; }
-.profile-card p { margin: 5px 0; color: var(--text-color); opacity: 0.9; }
-
-/* 3 xil holat (Loading, Error) */
-.p-status {
-  padding: 20px;
+.forecast-emoji {
+  font-size: 1.3rem;
+  width: 15%;
   text-align: center;
-  font-weight: 600;
-  border-radius: 8px;
 }
-.p-status.loading { background: #e0f2fe; color: #0369a1; }
-.p-status.error { background: #fee2e2; color: #b91c1c; }
-Ishlash mexanizmi va muhim jihatlari:
-Race Condition Yechimi (AbortController): Agar siz User 1 tugmasini bosib, u yuklanib ulgurmasdan darhol User 2 tugmasini bossangiz, useEffectning eski hayoti tugaydi va cleanup qismidagi controller.abort() chaqiriladi. Bu tarmoqdagi eski so'rovni bekor qiladi va natijalar chalkashib ketishini butunlay bartaraf etadi.
 
-Xotira tozalash (Cleanup): Soat va Polling qismlarida clearInterval, oyna o'lchamini kuzatishda esa removeEventListener ishlatilgan. Agar bu komponentlar ekrandan yo'qolsa, ular xotirani egallab (memory leak hosil qilib) orqada ishlab turmaydi.
+.forecast-temp {
+  font-size: 0.9rem;
+  color: #334155;
+  width: 55%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+Amaldagi muhim texnikalar:
+Incrementing State Pattern (Refresh): refreshCount nomli state ochilgan. "Yangilash" tugmasi bosilganda u shunchaki qiymatni bittaga oshiradi (prev => prev + 1). useEffect deps qismiga refreshCount qo'yilgani sababli, qiymat o'zgarishi bilanoq ob-havo qaytadan fetch qilinadi.
 
-Sinxron Kuzatuv (console.log): Loyihani ishga tushirib, brauzer konsolini ochsangiz, qaysi effekt qachon yaratilgani va qachon tozalanganini (cleanup) rangli matnlarda aniq kuzatishingiz mumkin.
+Race Condition Himoyasi: AbortController orqali shahar tez almashtirilganda yoki refresh ketma-ket bosilganda tarmoqdagi ortiqcha so'rovlar avtomatik tarzda bekor qilinadi.
+
+5 kunlik prognoz: API ma'lumotlaridan .slice(0, 5) yordamida dastlabki 5 kun kesib olinadi va .map() yordamida har bir kunga unikal key={date} berilgan holda render qilinadi.
